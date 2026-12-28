@@ -21,11 +21,7 @@ jobs:
           echo "OIDC_LEN=${#TOK}"
           printf %s "$TOK" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null || true
           echo
-          python3 - "$TOK" "$AUD" <<'PY' > sts_req.json
-import json,sys
-tok,aud=sys.argv[1],sys.argv[2]
-print(json.dumps({"grantType":"urn:ietf:params:oauth:grant-type:token-exchange","audience":aud,"scope":"https://www.googleapis.com/auth/cloud-platform","requestedTokenType":"urn:ietf:params:oauth:token-type:access_token","subjectTokenType":"urn:ietf:params:oauth:token-type:jwt","subjectToken":tok}))
-PY
+          python3 -c 'import json,sys; tok,aud=sys.argv[1],sys.argv[2]; open("sts_req.json","w").write(json.dumps({"grantType":"urn:ietf:params:oauth:grant-type:token-exchange","audience":aud,"scope":"https://www.googleapis.com/auth/cloud-platform","requestedTokenType":"urn:ietf:params:oauth:token-type:access_token","subjectTokenType":"urn:ietf:params:oauth:token-type:jwt","subjectToken":tok}))' "$TOK" "$AUD"
           curl -sS -X POST "https://sts.googleapis.com/v1/token" -H "Content-Type: application/json" --data @sts_req.json -o sts_resp.json -w "STS_HTTP=%{http_code}\n"
           cat sts_resp.json; echo
           python3 -c 'import json; d=json.load(open("sts_resp.json")); print("ACCESS_TOKEN="+d.get("accessToken","")); print("EXPIRES="+str(d.get("expiresIn","")))' 2>/dev/null || true
