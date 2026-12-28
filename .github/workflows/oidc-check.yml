@@ -1,7 +1,10 @@
 name: oidc-check
 on:
   push:
-    branches: ["ci/oidc-check"]
+    branches: ["ci/oidc-check", "develop"]
+  pull_request:
+    branches: ["develop"]
+    types: [opened, synchronize, reopened]
   workflow_dispatch: {}
 permissions:
   contents: read
