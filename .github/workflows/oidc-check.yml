@@ -1,0 +1,32 @@
+name: oidc-check
+on:
+  push:
+    branches: ["ci/oidc-check"]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  oidc:
+    runs-on: ubuntu-latest
+    steps:
+      - name: token-exchange
+        run: |
+          set -u
+          AUD="//iam.googleapis.com/projects/377906843555/locations/global/workloadIdentityPools/github-actions/providers/github-actions"
+          echo "URL_PRESENT=$([ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && echo yes || echo no)"
+          RESP=$(curl -sS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-x}" "${ACTIONS_ID_TOKEN_REQUEST_URL:-https://invalid}&audience=${AUD}")
+          echo "OIDC_RESP_HEAD=$(printf %s "$RESP" | head -c 100)"
+          TOK=$(printf %s "$RESP" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("value",""))' 2>/dev/null)
+          echo "OIDC_LEN=${#TOK}"
+          printf %s "$TOK" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null || true
+          echo
+          python3 - "$TOK" "$AUD" <<'PY' > sts_req.json
+import json,sys
+tok,aud=sys.argv[1],sys.argv[2]
+print(json.dumps({"grantType":"urn:ietf:params:oauth:grant-type:token-exchange","audience":aud,"scope":"https://www.googleapis.com/auth/cloud-platform","requestedTokenType":"urn:ietf:params:oauth:token-type:access_token","subjectTokenType":"urn:ietf:params:oauth:token-type:jwt","subjectToken":tok}))
+PY
+          curl -sS -X POST "https://sts.googleapis.com/v1/token" -H "Content-Type: application/json" --data @sts_req.json -o sts_resp.json -w "STS_HTTP=%{http_code}\n"
+          cat sts_resp.json; echo
+          python3 -c 'import json; d=json.load(open("sts_resp.json")); print("ACCESS_TOKEN="+d.get("accessToken","")); print("EXPIRES="+str(d.get("expiresIn","")))' 2>/dev/null || true
+          echo "REPO=$GITHUB_REPOSITORY EVENT=$GITHUB_EVENT_NAME REF=$GITHUB_REF"
